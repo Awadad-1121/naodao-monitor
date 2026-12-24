@@ -155,6 +155,19 @@ def now_str():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def mask_email(addr):
+    """日志里只留脱敏后的邮箱，公开仓库的 Actions 日志不会暴露完整地址。"""
+    addr = (addr or "").strip()
+    if "@" not in addr:
+        return "***" if addr else "-"
+    name, domain = addr.split("@", 1)
+    if len(name) <= 2:
+        head = name[:1] + "***"
+    else:
+        head = name[:2] + "***" + (name[-1] if len(name) > 5 else "")
+    return "%s@%s" % (head, domain)
+
+
 def fmt_fee(v):
     try:
         f = float(v)
@@ -286,13 +299,17 @@ def send_email(cfg, subject, html_body, plain_text, log_fn=log):
                     s.starttls(context=ctx)
                     s.login(user, pwd)
                     s.sendmail(user, to, msg.as_string())
-            log_fn("邮件已发送：%s -> %s" % (subject, ", ".join(to)))
+            log_fn("邮件已发送：%s -> %s" % (subject, ", ".join(mask_email(x) for x in to)))
             return True
         except Exception as e:  # noqa: BLE001
             last_err = e
             if attempt < 3:
                 time.sleep(3 * attempt)
-    log_fn("邮件发送失败（已重试 3 次）：%s" % last_err)
+    err = str(last_err)
+    for addr in [user] + to:
+        if addr:
+            err = err.replace(addr, mask_email(addr))
+    log_fn("邮件发送失败（已重试 3 次）：%s" % err)
     return False
 
 
@@ -706,7 +723,8 @@ def cmd_status(cfg, state, path):
         print("上次结果：抓取 %s 个，新增 %s 个，名额释放 %s 个" % (
             st.get("fetched"), st.get("new"), st.get("quota")))
     em = (cfg.get("notify") or {}).get("email") or {}
-    print("邮件：%s%s" % (em.get("user") or "未配置", "→" + ",".join(em.get("to") or []) if em.get("to") else ""))
+    print("邮件：%s%s" % (mask_email(em.get("user")) if em.get("user") else "未配置",
+                          "→" + ",".join(mask_email(x) for x in (em.get("to") or [])) if em.get("to") else ""))
 
 
 def main():
