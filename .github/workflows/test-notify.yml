@@ -1,0 +1,28 @@
+name: 测试通知通道
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naodao-test
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: 发一封测试邮件
+        env:
+          NAODAO_MAIL_USER: ${{ secrets.MAIL_USER }}
+          NAODAO_MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          NAODAO_MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          python3 naodao_monitor.py test
