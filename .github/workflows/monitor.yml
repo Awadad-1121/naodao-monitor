@@ -1,0 +1,57 @@
+name: 脑岛项目监控
+
+# 单次运行内部持续巡检（默认 165 轮 × 120 秒 ≈ 5.5 小时），结束时自派发接力；
+# schedule 只是兜底，不承担 2 分钟粒度。
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "循环轮数（默认 165 轮 ≈ 5.5 小时，每轮 120 秒）"
+        type: string
+        default: "165"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: naodao-monitor
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 持续巡检循环
+        env:
+          NAODAO_MAIL_USER: ${{ secrets.MAIL_USER }}
+          NAODAO_MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          NAODAO_MAIL_TO: ${{ secrets.MAIL_TO }}
+          ROUNDS: ${{ inputs.rounds || '165' }}
+          INTERVAL: "120"
+        run: |
+          chmod +x run_loop.sh
+          ./run_loop.sh
+
+      - name: 接力下一次运行
+        if: always()
+        env:
+          PAT: ${{ secrets.GH_PAT }}
+        run: |
+          curl -sS -X POST \
+            -H "Authorization: token $PAT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/monitor.yml/dispatches" \
+            -d '{"ref":"main"}' && echo "已派发下一轮"

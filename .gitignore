@@ -1,0 +1,5 @@
+monitor.log
+naodao_monitor.log
+.has_event
+__pycache__/
+*.pyc

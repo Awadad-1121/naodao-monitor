@@ -1,0 +1,37 @@
+{
+  "new_interval": 240,
+  "quota_interval": 120,
+  "fetch": {
+    "page_size": 100,
+    "timeout": 25,
+    "retries": 3
+  },
+  "filters": {
+    "enabled": true,
+    "min_fee": 0,
+    "max_duration": 0,
+    "only_pc_allowed": false,
+    "need_remaining": true,
+    "include_keywords": [],
+    "exclude_keywords": []
+  },
+  "quota": {
+    "enabled": true,
+    "min_release": 1,
+    "offline_after": 2,
+    "notify_offline": false
+  },
+  "notify": {
+    "notify_on_baseline": false,
+    "email": {
+      "enabled": true,
+      "smtp_host": "smtp.qq.com",
+      "smtp_port": 465,
+      "use_ssl": true,
+      "user": "",
+      "password": "",
+      "to": []
+    }
+  },
+  "watch": []
+}
