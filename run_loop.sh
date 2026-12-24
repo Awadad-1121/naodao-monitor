@@ -41,6 +41,11 @@ for i in $(seq 1 "$ROUNDS"); do
     echo ""
     echo "===== 第 ${i}/${ROUNDS} 轮 | 已运行 ${ELAPSED}s | $(date -u '+%Y-%m-%d %H:%M:%S UTC') ====="
 
+    # 每轮把仓库里最新的 config.json 同步下来：改 watch 名单不用等下一次运行
+    if git fetch -q origin "$BRANCH" 2>/dev/null; then
+        git checkout -q "origin/$BRANCH" -- config.json 2>/dev/null || true
+    fi
+
     rm -f .has_event
     if python3 naodao_monitor.py check --flag-out .has_event; then
         HAS=$(cat .has_event 2>/dev/null || echo 0)
