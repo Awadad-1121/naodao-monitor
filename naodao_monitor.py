@@ -52,7 +52,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone, timedelta
 from email.header import Header
 from email.mime.text import MIMEText
 from email.utils import formataddr
@@ -62,6 +62,7 @@ PROJECT_URL = "https://www.naodao.com/project/%s"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = os.path.join(BASE_DIR, "config.json")
 DEFAULT_STATE = os.path.join(BASE_DIR, "state.json")
+BJ_TZ = timezone(timedelta(hours=8))
 DEFAULT_LOG = os.path.join(BASE_DIR, "naodao_monitor.log")
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -104,7 +105,7 @@ DEFAULT_CONFIG_DATA = {
 
 # ------------------------------------------------------------------ 基础工具
 def log(msg, log_file=DEFAULT_LOG, echo=True):
-    line = "[%s] %s" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), msg)
+    line = "[%s] %s" % (now_str(), msg)
     if echo:
         print(line, flush=True)
     if log_file:
@@ -152,7 +153,8 @@ def strip_html(s):
 
 
 def now_str():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """统一用北京时间（GitHub runner 默认 UTC，直接 now() 会让邮件时间差 8 小时）。"""
+    return datetime.now(BJ_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def mask_email(addr):
@@ -381,15 +383,19 @@ def build_new_email(items):
         meta = "¥%s　·　%d 分钟　·　剩 %d/%d" % (
             fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"])
         tags = eligibility_tags(it)
-        sub = html.escape("　·　".join(([it["department"]] if it["department"] else []) + tags))
+        rel = (it.get("release_date") or "")[5:16]
+        line = ([it["department"]] if it["department"] else []) + tags
+        if rel:
+            line.append("上线 %s" % rel)
+        sub = html.escape("　·　".join(line))
         cards.append(_card(it["title"], it["url"], meta, sub))
     body = _wrap("脑岛新上线项目 %d 个" % len(items),
-                 "检查时间 %s" % now_str()[5:16], "".join(cards))
+                 "检查时间 %s（北京时间）" % now_str()[5:16], "".join(cards))
     plain = "脑岛新上线项目 %d 个（%s）\n" % (len(items), now_str())
     for it in items:
         plain += "- %s ｜¥%s ｜%d分钟 ｜剩 %d/%d\n  %s\n" % (
             it["title"], fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"], it["url"])
-    return "[脑岛] 新问卷 %d 个（%s）" % (len(items), items[0]["release_date"][5:10] or now_str()[5:10]), body, plain
+    return "[脑岛] 新问卷 %d 个（%s）" % (len(items), now_str()[5:10]), body, plain
 
 
 def build_quota_email(alerts):
@@ -400,7 +406,7 @@ def build_quota_email(alerts):
             delta, it["remaining"], it["total"], fmt_fee(it["fee"]), it["duration"])
         cards.append(_card(it["title"], it["url"], meta))
     body = _wrap("名额释放：%d 个项目" % len(alerts),
-                 "检查时间 %s　手快有手慢无" % now_str()[5:16], "".join(cards))
+                 "检查时间 %s（北京时间）　手快有手慢无" % now_str()[5:16], "".join(cards))
     plain = "名额释放（%s）\n" % now_str()
     for it, old in alerts:
         plain += "- %s ｜释放 %d 个，剩 %d/%d ｜ %s\n" % (
