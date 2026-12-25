@@ -4,7 +4,8 @@
   "fetch": {
     "page_size": 100,
     "timeout": 25,
-    "retries": 3
+    "retries": 3,
+    "is_mobile": 0
   },
   "filters": {
     "enabled": true,

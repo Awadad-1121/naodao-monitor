@@ -16,7 +16,7 @@
     POST https://www.naodao.com/api/subjects-server/itemReleaseRecord/getMackMoneyList
     body: {"key":"","pageIndex":1,"pageSize":100,"hideLoad":false,
            "publishDateOrderBy":true,"priceOrderBy":"","placesOrderBy":true,
-           "expectedTimeOrderBy":"","priceExclude":true,"encryptShow":false,"isMobile":1}
+           "expectedTimeOrderBy":"","priceExclude":true,"encryptShow":false,"isMobile":0}
 
 字段说明（实测）：
     total   = 名额上限        places = 已占用名额
@@ -196,7 +196,7 @@ def fetch_items(cfg, size_override=None):
         "expectedTimeOrderBy": "",
         "priceExclude": True,
         "encryptShow": False,      # 只看非加密项目
-        "isMobile": 1,
+        "isMobile": int(fetch.get("is_mobile", 0)),   # 0=电脑端视图（手机端会把满员项目隐藏掉）
     }
     body = json.dumps(payload).encode("utf-8")
     headers = {
@@ -536,6 +536,10 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
         it = by_id.get(wid)
         prev = state["quota"].get(wid)
         if it is None:
+            if (prev or {}).get("remaining", 1) <= 0:
+                # 上次看到时已满员：满员项目可能被隐藏，不能当线下线
+                logf("监控项目 %s 上次已满员，本轮列表里没有（满员可能被隐藏），继续监控" % wid)
+                continue
             miss = int((paused.get(wid) or {}).get("missing", 0)) + 1
             paused[wid] = {"missing": miss, "since": now_str()}
             if miss < offline_after:
