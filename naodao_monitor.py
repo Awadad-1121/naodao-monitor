@@ -86,6 +86,11 @@ DEFAULT_CONFIG_DATA = {
         "min_release": 1,
         "offline_after": 2,
         "notify_offline": False,
+        "auto_watch": {          # 高价项目满员后自动纳入名额监控
+            "enabled": True,
+            "min_fee": 5,
+            "max_age_days": 7,
+        },
     },
     "notify": {
         "notify_on_baseline": False,
@@ -237,7 +242,7 @@ def normalize(r):
         "duration": int(r.get("duration") or 0),
         "total": total,
         "places": places,
-        "remaining": total - places,
+        "remaining": max(0, total - places),   # 超招（已占>总数）按 0 算，避免之后误报释放
         "equipment": int(r.get("equipment") or 0),
         "encryption": int(r.get("encryptionType") or 0),
         "department": (r.get("department") or "").strip(),
@@ -540,11 +545,41 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
     if verbose:
         logf("抓取完成：新增 %d 个，过滤掉 %d 个" % (len(new_items), len(filtered)))
 
+    # ---- 高价满员项目主动纳入名额监控
+    aw = state.setdefault("auto_watch", {})
+    aw_cfg = cfg["quota"].get("auto_watch") or {}
+    if do_quota and aw_cfg.get("enabled", True):
+        min_fee = float(aw_cfg.get("min_fee") or 5)
+        manual = set(str(x) for x in cfg["watch"])
+        for it in items:
+            wid = it["item_id"]
+            if wid in manual or wid in aw:
+                continue
+            if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
+                continue
+            aw[wid] = {"title": it["title"], "fee": it["fee"], "added_at": now_str()}
+            logf("自动加入名额监控（¥%s 已满 %d/%d）：%s" % (
+                fmt_fee(it["fee"]), it["total"] - it["remaining"], it["total"], it["title"][:28]))
+    # 过期清理：纳入后长期没有名额释放就摘掉，避免名单无限膨胀
+    max_age = float(aw_cfg.get("max_age_days") or 7)
+    for wid in list(aw):
+        try:
+            days = (datetime.now(BJ_TZ) - datetime.strptime(
+                (aw[wid].get("added_at") or "")[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ_TZ)).days
+        except ValueError:
+            days = 0
+        if days >= max_age:
+            title = aw[wid].get("title") or wid
+            aw.pop(wid, None)
+            state["quota"].pop(wid, None)
+            logf("自动监控超过 %d 天仍无名额释放，已移出：%s" % (max_age, title))
+
     # ---- 名额释放 + 下线判定
     quota_alerts, offline = [], []
     paused = state["paused"]
     offline_after = max(1, int(cfg["quota"].get("offline_after") or 2))
-    for wid in (list(cfg["watch"]) if do_quota else []):
+    watch_all = list(cfg["watch"]) + [w for w in aw if w not in set(cfg["watch"])]
+    for wid in (watch_all if do_quota else []):
         it = by_id.get(wid)
         prev = state["quota"].get(wid)
         if it is None:
@@ -592,6 +627,9 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
     if offline:
         drop = {x["item_id"] for x in offline}
         cfg["watch"] = [w for w in cfg["watch"] if w not in drop]
+        for w in list(state.get("auto_watch") or {}):
+            if w in drop:
+                state["auto_watch"].pop(w, None)
         watch_changed = True
 
     # ---- 发信
