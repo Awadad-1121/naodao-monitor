@@ -24,7 +24,7 @@
     "auto_watch": {
       "enabled": true,
       "min_fee": 5,
-      "max_age_days": 7
+      "max_age_days": 3
     }
   },
   "notify": {
