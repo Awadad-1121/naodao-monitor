@@ -386,6 +386,15 @@ def _card(title, url, meta, sub=""):
 </div>""" % (html.escape(url), html.escape(title), meta, sub_html, html.escape(url)))
 
 
+def age_days(ts):
+    """给定时间串距今多少天；解析失败返回 0。"""
+    try:
+        t = datetime.strptime((ts or "")[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ_TZ)
+    except ValueError:
+        return 0.0
+    return max(0.0, (datetime.now(BJ_TZ) - t).total_seconds() / 86400)
+
+
 def stale_hours(release_date):
     """项目首次出现时，距它自填的上线时间已过多少小时（平台可能延迟公开）。"""
     try:
@@ -579,22 +588,22 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
                 continue
             if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
                 continue
-            aw[wid] = {"title": it["title"], "fee": it["fee"], "added_at": now_str()}
+            if age_days(it.get("release_date")) > (aw_cfg.get("max_age_days") or 3):
+                continue     # 上线太久的满员项目不再纳入
+            aw[wid] = {"title": it["title"], "fee": it["fee"], "added_at": now_str(),
+                       "release_date": it.get("release_date") or ""}
             logf("自动加入名额监控（¥%s 已满 %d/%d）：%s" % (
                 fmt_fee(it["fee"]), it["total"] - it["remaining"], it["total"], it["title"][:28]))
     # 过期清理：纳入后长期没有名额释放就摘掉，避免名单无限膨胀
-    max_age = float(aw_cfg.get("max_age_days") or 7)
+    max_age = float(aw_cfg.get("max_age_days") or 3)
     for wid in list(aw):
-        try:
-            days = (datetime.now(BJ_TZ) - datetime.strptime(
-                (aw[wid].get("added_at") or "")[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ_TZ)).days
-        except ValueError:
-            days = 0
-        if days >= max_age:
+        rel = aw[wid].get("release_date") or (by_id.get(wid) or {}).get("release_date") or ""
+        days = age_days(rel) if rel else (age_days(aw[wid].get("added_at")) if aw[wid].get("added_at") else 0)
+        if days > max_age:
             title = aw[wid].get("title") or wid
             aw.pop(wid, None)
             state["quota"].pop(wid, None)
-            logf("自动监控超过 %d 天仍无名额释放，已移出：%s" % (max_age, title))
+            logf("上线已超过 %d 天，移出自动监控：%s" % (max_age, title))
 
     # ---- 名额释放 + 下线判定
     quota_alerts, offline = [], []
