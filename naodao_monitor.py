@@ -377,6 +377,15 @@ def _card(title, url, meta, sub=""):
 </div>""" % (html.escape(url), html.escape(title), meta, sub_html, html.escape(url)))
 
 
+def stale_hours(release_date):
+    """项目首次出现时，距它自填的上线时间已过多少小时（平台可能延迟公开）。"""
+    try:
+        rel = datetime.strptime((release_date or "")[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ_TZ)
+    except ValueError:
+        return 0.0
+    return max(0.0, (datetime.now(BJ_TZ) - rel).total_seconds() / 3600)
+
+
 def build_new_email(items):
     cards = []
     for it in items:
@@ -384,7 +393,10 @@ def build_new_email(items):
             fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"])
         tags = eligibility_tags(it)
         rel = (it.get("release_date") or "")[5:16]
+        lag = stale_hours(it.get("release_date"))
         line = ([it["department"]] if it["department"] else []) + tags
+        if lag >= 1:
+            line.append("滞后 %.1f 小时才公开" % lag)
         if rel:
             line.append("上线 %s" % rel)
         sub = html.escape("　·　".join(line))
