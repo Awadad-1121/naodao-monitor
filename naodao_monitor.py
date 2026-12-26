@@ -89,7 +89,7 @@ DEFAULT_CONFIG_DATA = {
         "auto_watch": {          # 高价项目满员后自动纳入名额监控
             "enabled": True,
             "min_fee": 5,
-            "max_age_days": 7,
+            "max_age_days": 3,
         },
     },
     "notify": {
