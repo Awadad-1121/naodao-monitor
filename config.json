@@ -12,7 +12,7 @@
     "min_fee": 0,
     "max_duration": 0,
     "only_pc_allowed": false,
-    "need_remaining": true,
+    "need_remaining": false,
     "include_keywords": [],
     "exclude_keywords": []
   },

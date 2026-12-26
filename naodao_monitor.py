@@ -407,8 +407,8 @@ def stale_hours(release_date):
 def build_new_email(items):
     cards = []
     for it in items:
-        meta = "¥%s　·　%d 分钟　·　剩 %d/%d" % (
-            fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"])
+        quota_txt = "已满 %d/%d" % (it["total"], it["total"]) if it["remaining"] <= 0 else "剩 %d/%d" % (it["remaining"], it["total"])
+        meta = "¥%s　·　%d 分钟　·　%s" % (fmt_fee(it["fee"]), it["duration"], quota_txt)
         tags = eligibility_tags(it)
         rel = (it.get("release_date") or "")[5:16]
         lag = stale_hours(it.get("release_date"))
