@@ -874,6 +874,7 @@ def main():
                 do_new = now - last_new >= new_iv
                 do_quota = now - last_quota >= quota_iv
                 if do_new or do_quota:
+                    aw_before = (len(state.get("auto_watch") or {}), bool(state.get("all_synced")))
                     res = do_check(cfg, state, dry_run=args.dry_run, quiet=args.quiet,
                                    verbose=args.verbose, do_new=do_new, do_quota=do_quota)
                     res["mode"] = ("both" if do_new and do_quota else ("new" if do_new else "quota"))
@@ -881,6 +882,8 @@ def main():
                         save_json(state_path, state)
                         if res.get("watch_changed"):
                             save_json(DEFAULT_CONFIG, cfg)
+                    if not args.dry_run and (len(state.get("auto_watch") or {}), bool(state.get("all_synced"))) != aw_before:
+                        save_json(state_path, state)
                     log(summary_line(res))
                     if do_new:
                         last_new = now
@@ -891,6 +894,7 @@ def main():
             time.sleep(max(30, min(new_iv, quota_iv)))
 
     # check / once
+    aw_before = (len(state.get("auto_watch") or {}), bool(state.get("all_synced")))
     try:
         res = do_check(cfg, state, dry_run=args.dry_run, quiet=args.quiet,
                        verbose=args.verbose)
@@ -903,7 +907,8 @@ def main():
             save_json(DEFAULT_CONFIG, cfg)
     log(summary_line(res))
     if args.flag_out:
-        has = 1 if (res["new"] or res["quota"] or res.get("offline")) else 0
+        aw_after = (len(state.get("auto_watch") or {}), bool(state.get("all_synced")))
+        has = 1 if (res["new"] or res["quota"] or res.get("offline") or aw_after != aw_before) else 0
         try:
             with open(args.flag_out, "w", encoding="utf-8") as f:
                 f.write(str(has))
