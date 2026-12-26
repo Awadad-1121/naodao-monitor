@@ -184,8 +184,12 @@ def fmt_fee(v):
 
 
 # ------------------------------------------------------------------ 抓取
-def fetch_items(cfg, size_override=None):
-    """返回 (items列表, 元信息)。异常时抛 RuntimeError。"""
+def fetch_items(cfg, size_override=None, price_exclude=None):
+    """返回 (items列表, 元信息)。异常时抛 RuntimeError。
+
+    price_exclude=True  → 只返回还有名额的项目（places 准确）
+    price_exclude=False → 返回全部项目（含已满，但这类 places 会被置 0）
+    """
     fetch = cfg["fetch"]
     size = int(size_override or fetch.get("page_size") or 100)
     timeout = int(fetch.get("timeout") or 25)
@@ -199,7 +203,7 @@ def fetch_items(cfg, size_override=None):
         "priceOrderBy": "",
         "placesOrderBy": True,
         "expectedTimeOrderBy": "",
-        "priceExclude": True,
+        "priceExclude": bool(fetch.get("price_exclude", True) if price_exclude is None else price_exclude),
         "encryptShow": False,      # 只看非加密项目
         "isMobile": int(fetch.get("is_mobile", 0)),   # 0=电脑端视图（手机端会把满员项目隐藏掉）
     }
@@ -523,8 +527,26 @@ def summary_line(res):
 def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbose=False,
              do_new=True, do_quota=True):
     logf = (lambda m: None) if quiet else log
-    items, meta = fetch_items(cfg)
-    by_id = {it["item_id"]: it for it in items}
+    items_open, meta = fetch_items(cfg, price_exclude=True)          # 还有名额的，places 可信
+    items_all, _ = fetch_items(cfg, price_exclude=False)             # 全部，含已满
+    open_ids = {it["item_id"] for it in items_open}
+    by_id = {it["item_id"]: it for it in items_open}
+    items = list(items_open)
+    for it in items_all:
+        if it["item_id"] in open_ids:
+            continue
+        it["remaining"] = 0          # 只在“无余额”列表里出现 → 视为已满
+        it["full"] = True
+        items.append(it)
+        by_id[it["item_id"]] = it
+    # 升级兼容：首次合并时把已满项目静默记入已知，避免一次性刷出十几条“新问卷”
+    if not state.get("all_synced"):
+        for it in items_all:
+            known_pre = state["known"].setdefault(it["item_id"], {})
+            if not known_pre:
+                known_pre.update({"title": it["title"], "first_seen": now_str(), "last_seen": now_str()})
+        state["all_synced"] = True
+        logf("首次同步“含已满”全量列表：静默登记 %d 个项目" % len(items_all))
     known = state["known"]
     baseline = force_baseline or not known
 
@@ -594,7 +616,7 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
                 continue
             # 复核：放大页数再抓一次，排除翻页/缓存造成的假下线
             try:
-                full_items, _ = fetch_items(cfg, size_override=200)
+                full_items, _ = fetch_items(cfg, size_override=200, price_exclude=False)
                 still_there = any(x["item_id"] == wid for x in full_items)
             except Exception:  # noqa: BLE001
                 still_there = True      # 复核失败就当还在，绝不误删
