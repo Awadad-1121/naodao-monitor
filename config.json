@@ -1,5 +1,5 @@
 {
-  "new_interval": 240,
+  "new_interval": 180,
   "quota_interval": 120,
   "fetch": {
     "page_size": 100,
