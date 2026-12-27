@@ -1,0 +1,49 @@
+name: QQ邮箱邮件清理
+
+# 每天北京时间 22:00（UTC 14:00）彻底删除主题含指定关键词的邮件。
+# 手动触发默认「试运行」，只列出命中邮件不删除，方便先核对。
+on:
+  schedule:
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "试运行（只列出、不删除）"
+        type: choice
+        options:
+          - "true"
+          - "false"
+        default: "true"
+      keywords:
+        description: "主题关键词，逗号分隔（留空用默认：脑岛监控,问卷监控）"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mail-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 清理邮件
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          CLEAN_KEYWORDS: ${{ inputs.keywords || '脑岛监控,问卷监控' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+        run: |
+          python mail_cleanup.py
