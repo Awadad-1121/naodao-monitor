@@ -543,12 +543,26 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
     items_all, _ = fetch_items(cfg, price_exclude=False)             # 全部，含已满
     open_ids = {it["item_id"] for it in items_open}
     by_id = {it["item_id"]: it for it in items_open}
+    # ---- 判满需要“连续缺席有余额列表”确认，防新项目刚上线时两列表不同步导致误判
+    fs = state.setdefault("full_streak", {})
+    for iid in list(fs):
+        if iid in open_ids:
+            fs.pop(iid, None)          # 出现在有余额列表 → 连续计数归零
+    for it in items_all:
+        if it["item_id"] not in open_ids:
+            fs[it["item_id"]] = int(fs.get(it["item_id"], 0)) + 1
+    FULL_CONFIRM_ROUNDS = 2
+
+    def confirmed_full(it):
+        return (it["item_id"] not in open_ids
+                and int(fs.get(it["item_id"], 0)) >= FULL_CONFIRM_ROUNDS)
+
     items = list(items_open)
     for it in items_all:
         if it["item_id"] in open_ids:
             continue
         it["remaining"] = 0          # 只在“无余额”列表里出现 → 视为已满
-        it["full"] = True
+        it["full"] = confirmed_full(it)   # 连续 2 轮缺席才确认，单轮缺席只当“待确认”
         items.append(it)
         by_id[it["item_id"]] = it
     # 升级兼容：首次合并时把已满项目静默记入已知，避免一次性刷出十几条“新问卷”
@@ -590,6 +604,8 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
             if wid in manual or wid in aw:
                 continue
             if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
+                continue
+            if not confirmed_full(it):      # 只认“连续多轮都没在有余额列表出现”的满员，防误纳入
                 continue
             if age_days(it.get("release_date")) > (aw_cfg.get("max_age_days") or 3):
                 continue     # 上线太久的满员项目不再纳入
