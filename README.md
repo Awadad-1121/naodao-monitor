@@ -32,3 +32,13 @@ python3 naodao_monitor.py watch add <项目ID或链接>   # 加入名额监控
 python3 naodao_monitor.py watch list                 # 查看名单
 python3 naodao_monitor.py check --dry-run            # 本地试跑，不发信
 ```
+
+## QQ 邮箱自动清理（mail-cleanup.yml）
+
+每天北京时间 22:00 彻底删除收件箱里发件人为「脑岛监控」「问卷监控」的通知邮件。
+
+- 匹配规则：发件人显示名或邮件主题包含 `脑岛监控` / `问卷监控`
+- 删除方式：标记 `\Deleted` 后 EXPUNGE，不进回收站，不可恢复
+- 复用本仓库已有 secrets：`MAIL_USER`、`MAIL_PASSWORD`
+- 手动运行：Actions → 「QQ邮箱邮件清理」→ Run workflow，默认试运行（只列出不删除），把 dry_run 选成 false 才真删
+- 改关键词：手动运行时填 `keywords`，或改 `mail_cleanup.py` 里的默认值
