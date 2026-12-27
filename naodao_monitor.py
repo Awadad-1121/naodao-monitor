@@ -552,10 +552,24 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
         if it["item_id"] not in open_ids:
             fs[it["item_id"]] = int(fs.get(it["item_id"], 0)) + 1
     FULL_CONFIRM_ROUNDS = 2
+    # 曾在“有余额列表”出现过的项目，一旦缺席即可立刻判满（零延迟）；
+    # 从没出现过的新项目才需连续两轮确认，避免列表滞后误判。
+    was_open = state.setdefault("was_open", {})
+    for iid in list(was_open):
+        if iid in open_ids:
+            was_open[iid] = now_str()
+        elif iid not in state["known"]:
+            was_open.pop(iid, None)
+    for iid in open_ids:
+        was_open.setdefault(iid, now_str())
 
     def confirmed_full(it):
-        return (it["item_id"] not in open_ids
-                and int(fs.get(it["item_id"], 0)) >= FULL_CONFIRM_ROUNDS)
+        iid = it["item_id"]
+        if iid in open_ids:
+            return False
+        if iid in was_open:                 # 以前开放过 → 现在掉出列表 = 真满，无需等
+            return True
+        return int(fs.get(iid, 0)) >= FULL_CONFIRM_ROUNDS
 
     items = list(items_open)
     for it in items_all:
