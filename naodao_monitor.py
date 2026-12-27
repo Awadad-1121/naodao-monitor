@@ -236,7 +236,11 @@ def fetch_items(cfg, size_override=None, price_exclude=None):
 
 def normalize(r):
     total = int(r.get("total") or 0)
-    places = int(r.get("places") or 0)
+    # 平台字段 places = **剩余名额**（首页卡片分子 = total - places），不是已占人数
+    avail = int(r.get("places") or 0)
+    if total > 0:
+        avail = max(0, min(avail, total))
+    places = max(0, total - avail) if total else 0      # 换算成“已报人数”
     item_id = str(r.get("itemId") or r.get("id") or "")
     title = (r.get("itemReleaseTitle") or r.get("itemName") or "").strip()
     return {
@@ -245,8 +249,8 @@ def normalize(r):
         "fee": float(r.get("fee") or 0),
         "duration": int(r.get("duration") or 0),
         "total": total,
-        "places": places,
-        "remaining": max(0, total - places),   # 超招（已占>总数）按 0 算，避免之后误报释放
+        "places": places,                      # 已报人数
+        "remaining": avail,                    # 剩余名额（平台 places 原值）
         "equipment": int(r.get("equipment") or 0),
         "encryption": int(r.get("encryptionType") or 0),
         "department": (r.get("department") or "").strip(),
@@ -579,14 +583,6 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
         it["full"] = confirmed_full(it)   # 连续 2 轮缺席才确认，单轮缺席只当“待确认”
         items.append(it)
         by_id[it["item_id"]] = it
-    # 接口 places 偶有脏数据（与 total 相同但项目仍在“有余额”列表，实际 0 人作答）：
-    # 只要项目还在有余额列表，就按“未满”处理，剩余按备注的上限算
-    for it in items:
-        if it["item_id"] in open_ids and it["total"] > 0 and it["remaining"] <= 0:
-            it["remaining"] = it["total"]
-            it["places"] = 0
-            logf("接口名额字段异常（仍在有余额列表但已报=上限），按未满纠正：%s" % it["title"][:28])
-
     # 升级兼容：首次合并时把已满项目静默记入已知，避免一次性刷出十几条“新问卷”
     if not state.get("all_synced"):
         for it in items_all:
