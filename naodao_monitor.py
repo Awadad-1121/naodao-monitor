@@ -579,6 +579,14 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
         it["full"] = confirmed_full(it)   # 连续 2 轮缺席才确认，单轮缺席只当“待确认”
         items.append(it)
         by_id[it["item_id"]] = it
+    # 接口 places 偶有脏数据（与 total 相同但项目仍在“有余额”列表，实际 0 人作答）：
+    # 只要项目还在有余额列表，就按“未满”处理，剩余按备注的上限算
+    for it in items:
+        if it["item_id"] in open_ids and it["total"] > 0 and it["remaining"] <= 0:
+            it["remaining"] = it["total"]
+            it["places"] = 0
+            logf("接口名额字段异常（仍在有余额列表但已报=上限），按未满纠正：%s" % it["title"][:28])
+
     # 升级兼容：首次合并时把已满项目静默记入已知，避免一次性刷出十几条“新问卷”
     if not state.get("all_synced"):
         for it in items_all:
