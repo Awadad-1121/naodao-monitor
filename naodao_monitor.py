@@ -407,7 +407,10 @@ def stale_hours(release_date):
 def build_new_email(items):
     cards = []
     for it in items:
-        quota_txt = "已满 %d/%d" % (it["total"], it["total"]) if it["remaining"] <= 0 else "剩 %d/%d" % (it["remaining"], it["total"])
+        if it["remaining"] <= 0:
+            quota_txt = "已满 %d/%d" % (it["total"], it["total"])
+        else:
+            quota_txt = "已报 %d/%d" % (it["places"], it["total"])
         meta = "¥%s　·　%d 分钟　·　%s" % (fmt_fee(it["fee"]), it["duration"], quota_txt)
         tags = eligibility_tags(it)
         rel = (it.get("release_date") or "")[5:16]
@@ -423,8 +426,8 @@ def build_new_email(items):
                  "检查时间 %s（北京时间）" % now_str()[5:16], "".join(cards))
     plain = "脑岛新上线项目 %d 个（%s）\n" % (len(items), now_str())
     for it in items:
-        plain += "- %s ｜¥%s ｜%d分钟 ｜剩 %d/%d\n  %s\n" % (
-            it["title"], fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"], it["url"])
+        plain += "- %s ｜¥%s ｜%d分钟 ｜已报 %d/%d\n  %s\n" % (
+            it["title"], fmt_fee(it["fee"]), it["duration"], it["places"], it["total"], it["url"])
     return "[脑岛] 新问卷 %d 个（%s）" % (len(items), now_str()[5:10]), body, plain
 
 
@@ -432,8 +435,8 @@ def build_quota_email(alerts):
     cards = []
     for it, old in alerts:
         delta = it["remaining"] - old
-        meta = "释放 %d 个　·　现剩 %d/%d　·　¥%s / %d 分钟" % (
-            delta, it["remaining"], it["total"], fmt_fee(it["fee"]), it["duration"])
+        meta = "释放 %d 个　·　已报 %d/%d　·　¥%s / %d 分钟" % (
+            delta, it["total"] - it["remaining"], it["total"], fmt_fee(it["fee"]), it["duration"])
         cards.append(_card(it["title"], it["url"], meta))
     body = _wrap("名额释放：%d 个项目" % len(alerts),
                  "检查时间 %s（北京时间）　手快有手慢无" % now_str()[5:16], "".join(cards))
