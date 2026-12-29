@@ -235,6 +235,23 @@ def fetch_items(cfg, size_override=None, price_exclude=None):
 
 
 def normalize(r):
+    # 报酬有两种形式：固定 fee，或浮动区间 floatingRangeFee（如 "4-10"，此时 fee 为 0）
+    fee = float(r.get("fee") or 0)
+    fee_lo = fee_hi = fee
+    fr = str(r.get("floatingRangeFee") or "").strip()
+    if fr:
+        nums = []
+        for part in fr.replace("~", "-").replace("－", "-").replace("—", "-").split("-"):
+            part = part.strip().lstrip("¥￥$")
+            if part:
+                try:
+                    nums.append(float(part))
+                except ValueError:
+                    pass
+        if nums:
+            fee_lo, fee_hi = min(nums), max(nums)
+            if fee <= 0:
+                fee = fee_hi          # 浮动报酬按上限参与门槛判断
     total = int(r.get("total") or 0)
     # 平台字段 places = **剩余名额**（首页卡片分子 = total - places），不是已占人数
     avail = int(r.get("places") or 0)
@@ -246,7 +263,10 @@ def normalize(r):
     return {
         "item_id": item_id,
         "title": title,
-        "fee": float(r.get("fee") or 0),
+        "fee": fee,
+        "fee_lo": fee_lo,
+        "fee_hi": fee_hi,
+        "fee_text": ("%s–%s" % (fmt_fee(fee_lo), fmt_fee(fee_hi))) if fee_hi > fee_lo else fmt_fee(fee_hi),
         "duration": int(r.get("duration") or 0),
         "total": total,
         "places": places,                      # 已报人数
@@ -415,7 +435,7 @@ def build_new_email(items):
             quota_txt = "已满 %d/%d" % (it["total"], it["total"])
         else:
             quota_txt = "已报 %d/%d" % (it["places"], it["total"])
-        meta = "¥%s　·　%d 分钟　·　%s" % (fmt_fee(it["fee"]), it["duration"], quota_txt)
+        meta = "¥%s　·　%d 分钟　·　%s" % (it.get("fee_text") or fmt_fee(it["fee"]), it["duration"], quota_txt)
         tags = eligibility_tags(it)
         rel = (it.get("release_date") or "")[5:16]
         lag = stale_hours(it.get("release_date"))
@@ -431,7 +451,7 @@ def build_new_email(items):
     plain = "脑岛新上线项目 %d 个（%s）\n" % (len(items), now_str())
     for it in items:
         plain += "- %s ｜¥%s ｜%d分钟 ｜已报 %d/%d\n  %s\n" % (
-            it["title"], fmt_fee(it["fee"]), it["duration"], it["places"], it["total"], it["url"])
+            it["title"], it.get("fee_text") or fmt_fee(it["fee"]), it["duration"], it["places"], it["total"], it["url"])
     return "[脑岛] 新问卷 %d 个（%s）" % (len(items), now_str()[5:10]), body, plain
 
 
@@ -440,7 +460,7 @@ def build_quota_email(alerts):
     for it, old in alerts:
         delta = it["remaining"] - old
         meta = "释放 %d 个　·　已报 %d/%d　·　¥%s / %d 分钟" % (
-            delta, it["total"] - it["remaining"], it["total"], fmt_fee(it["fee"]), it["duration"])
+            delta, it["total"] - it["remaining"], it["total"], it.get("fee_text") or fmt_fee(it["fee"]), it["duration"])
         cards.append(_card(it["title"], it["url"], meta))
     body = _wrap("名额释放：%d 个项目" % len(alerts),
                  "检查时间 %s（北京时间）　手快有手慢无" % now_str()[5:16], "".join(cards))
@@ -630,7 +650,7 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
             aw[wid] = {"title": it["title"], "fee": it["fee"], "added_at": now_str(),
                        "release_date": it.get("release_date") or ""}
             logf("自动加入名额监控（¥%s 已满 %d/%d）：%s" % (
-                fmt_fee(it["fee"]), it["total"] - it["remaining"], it["total"], it["title"][:28]))
+                it.get("fee_text") or fmt_fee(it["fee"]), it["total"] - it["remaining"], it["total"], it["title"][:28]))
     # 过期清理：纳入后长期没有名额释放就摘掉，避免名单无限膨胀
     max_age = float(aw_cfg.get("max_age_days") or 3)
     for wid in list(aw):
@@ -706,7 +726,7 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
     if dry_run:
         for it in new_items:
             print("  [新] %s ｜¥%s ｜%d分钟 ｜剩%d/%d ｜%s" % (
-                it["title"], fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"], it["url"]))
+                it["title"], it.get("fee_text") or fmt_fee(it["fee"]), it["duration"], it["remaining"], it["total"], it["url"]))
         for it, old in quota_alerts:
             print("  [释放] %s ｜%d->%d ｜%s" % (it["title"], old, it["remaining"], it["url"]))
         for x in offline:
