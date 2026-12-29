@@ -39,8 +39,8 @@ jobs:
           NAODAO_MAIL_USER: ${{ secrets.MAIL_USER }}
           NAODAO_MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           NAODAO_MAIL_TO: ${{ secrets.MAIL_TO }}
-          ROUNDS: ${{ inputs.rounds || '165' }}
-          INTERVAL: "120"
+          ROUNDS: ${{ inputs.rounds || '330' }}
+          INTERVAL: "60"
         run: |
           chmod +x run_loop.sh
           ./run_loop.sh
