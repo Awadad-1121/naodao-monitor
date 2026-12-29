@@ -1,6 +1,6 @@
 {
-  "new_interval": 180,
-  "quota_interval": 120,
+  "new_interval": 60,
+  "quota_interval": 60,
   "fetch": {
     "page_size": 100,
     "timeout": 25,
