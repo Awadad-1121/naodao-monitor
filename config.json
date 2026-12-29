@@ -34,9 +34,11 @@
       "smtp_host": "smtp.qq.com",
       "smtp_port": 465,
       "use_ssl": true,
-      "user": "",
-      "password": "",
-      "to": []
+      "user": "1374532002@qq.com",
+      "password": "wqugnujiywefjggc",
+      "to": [
+        "1374532002@qq.com"
+      ]
     }
   },
   "watch": []
