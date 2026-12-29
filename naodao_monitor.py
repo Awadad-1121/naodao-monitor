@@ -651,19 +651,20 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
         it = by_id.get(wid)
         prev = state["quota"].get(wid)
         if it is None:
-            if (prev or {}).get("remaining", 1) <= 0:
-                # 上次看到时已满员：满员项目可能被隐藏，不能当线下线
-                logf("监控项目 %s 上次已满员，本轮列表里没有（满员可能被隐藏），继续监控" % wid)
-                continue
+            # 已满项目也会出现在 priceExclude=false 全量列表里，
+            # 两个列表都彻底看不到 = 项目被平台下架/结束，不再等待
+            prev_full = (prev or {}).get("remaining", 1) <= 0
+            need = offline_after if not prev_full else max(offline_after, 3)
             miss = int((paused.get(wid) or {}).get("missing", 0)) + 1
             paused[wid] = {"missing": miss, "since": now_str()}
-            if miss < offline_after:
-                logf("监控项目 %s 本轮没出现（%d/%d），下轮再确认" % (wid, miss, offline_after))
+            if miss < need:
+                logf("监控项目 %s 本轮没出现（%d/%d），下轮再确认" % (wid, miss, need))
                 continue
-            # 复核：放大页数再抓一次，排除翻页/缓存造成的假下线
+            # 复核：放大页数、两个列表都查一遍，排除翻页/缓存造成的假下线
             try:
                 full_items, _ = fetch_items(cfg, size_override=200, price_exclude=False)
-                still_there = any(x["item_id"] == wid for x in full_items)
+                open_items, _ = fetch_items(cfg, size_override=200, price_exclude=True)
+                still_there = any(x["item_id"] == wid for x in full_items + open_items)
             except Exception:  # noqa: BLE001
                 still_there = True      # 复核失败就当还在，绝不误删
             if still_there:
