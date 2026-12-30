@@ -641,6 +641,8 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
             wid = it["item_id"]
             if wid in manual or wid in aw:
                 continue
+            if wid in (state.get("blocked_auto") or {}):   # 用户手动踢出的项目不再自动纳入
+                continue
             if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
                 continue
             if not confirmed_full(it):      # 只认“连续多轮都没在有余额列表出现”的满员，防误纳入
