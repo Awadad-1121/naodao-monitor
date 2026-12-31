@@ -599,8 +599,14 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
     for it in items_all:
         if it["item_id"] in open_ids:
             continue
-        it["remaining"] = 0          # 只在“无余额”列表里出现 → 视为已满
-        it["full"] = confirmed_full(it)   # 连续 2 轮缺席才确认，单轮缺席只当“待确认”
+        # 不在“有余额列表”里时，以接口剩余名额(places)为准判定，不再一律当已满。
+        # 新项目上线常先出现在全量列表、几分钟后才进有余额列表，那期间剩余仍是满额，不能判满。
+        if it["remaining"] > 0:
+            it["full"] = False
+            logf("暂未进有余额列表但剩余 %d/%d，按未满处理：%s"
+                 % (it["remaining"], it["total"], it["title"][:24]))
+        else:
+            it["full"] = True
         items.append(it)
         by_id[it["item_id"]] = it
     # 升级兼容：首次合并时把已满项目静默记入已知，避免一次性刷出十几条“新问卷”
@@ -648,7 +654,7 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
                 continue
             if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
                 continue
-            if not confirmed_full(it):      # 只认“连续多轮都没在有余额列表出现”的满员，防误纳入
+            if not it.get("full"):          # 只纳真满的项目，排除刚上线还没进有余额列表的
                 continue
             if age_days(it.get("release_date")) > (aw_cfg.get("max_age_days") or 3):
                 continue     # 上线太久的满员项目不再纳入
