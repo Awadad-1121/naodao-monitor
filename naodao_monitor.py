@@ -641,7 +641,10 @@ def do_check(cfg, state, dry_run=False, force_baseline=False, quiet=False, verbo
             wid = it["item_id"]
             if wid in manual or wid in aw:
                 continue
-            if wid in (state.get("blocked_auto") or {}):   # 用户手动踢出的项目不再自动纳入
+            blocked = state.get("blocked_auto") or {}
+            # 用户手动踢出的项目不再自动纳入：按 id，也按标题（同类新批次一并排除）
+            blocked_titles = {v.get("title") for v in blocked.values() if isinstance(v, dict)}
+            if wid in blocked or it["title"] in blocked_titles:
                 continue
             if it["encryption"] != 0 or float(it["fee"] or 0) < min_fee or it["remaining"] > 0:
                 continue
